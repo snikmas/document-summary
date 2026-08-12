@@ -4,10 +4,28 @@ __pycache__
 .env
 CLAUDE.md
 problems.md
-PORTFOLIO_TODO.md
 .agent/
 .pytest_cache/
 .ruff_cache/
 data/
 *.sqlite3
 .gstack/
+
+# Local-only development planning and personal handoff notes.
+# Public/client-facing documentation should use intentional names under docs/.
+notes/
+planning/
+private/
+*_TODO.md
+*_NOTES.md
+*_PLAN.md
+*_PROGRESS.md
+*_RESEARCH.md
+*_DESCRIPTION.md
+
+# Personal documents placed in the repository root are local input, not product assets.
+/*.pdf
+
+# Superseded local capture set; README intentionally uses no screenshot gallery.
+/assets/0[5-9]-invoice-*.png
+/assets/invoice-demo-draft.mp4

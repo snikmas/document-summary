@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "description": "Intentional public/client-facing files and source directories.",
+  "allowlist": [
+    ".dockerignore",
+    ".env.example",
+    ".github/",
+    ".gitignore",
+    "Dockerfile",
+    "LICENSE",
+    "README.md",
+    "RELEASE_NOTES.md",
+    "assets/",
+    "backend/",
+    "compose.yaml",
+    "frontend/",
+    "pyproject.toml",
+    "samples",
+    "samples-invoices.expected.json",
+    "samples-invoices.zip",
+    "samples-profiles.expected.json",
+    "samples-profiles.zip",
+    "scripts/",
+    "tests/",
+    "uv.lock",
+    "public-artifacts.json"
+  ]
+}

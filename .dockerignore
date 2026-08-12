@@ -11,4 +11,14 @@ data
 tests
 scripts
 assets
+notes
+planning
+private
+*_TODO.md
+*_NOTES.md
+*_PLAN.md
+*_PROGRESS.md
+*_RESEARCH.md
+*_DESCRIPTION.md
 PORTFOLIO_TODO.md
+/*.pdf

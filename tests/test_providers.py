@@ -118,6 +118,52 @@ def test_openrouter_success_parses_fenced_json_and_uses_local_metadata() -> None
 
 
 @pytest.mark.parametrize(
+    ("provider_name", "key_field", "key", "model", "expected_url"),
+    [
+        (
+            "deepseek",
+            "deepseek_api_key",
+            "offline-test-key",
+            "deepseek-v4-flash",
+            "https://api.deepseek.com/chat/completions",
+        ),
+        (
+            "openai",
+            "openai_api_key",
+            "offline-test-key",
+            "gpt-4o-mini",
+            "https://api.openai.com/v1/chat/completions",
+        ),
+    ],
+)
+def test_direct_provider_uses_its_own_key_endpoint_and_model(
+    provider_name: str,
+    key_field: str,
+    key: str,
+    model: str,
+    expected_url: str,
+) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert str(request.url) == expected_url
+        assert request.headers["authorization"] == f"Bearer {key}"
+        assert json.loads(request.content)["model"] == model
+        return openrouter_response(routed_model=model)
+
+    settings = Settings(_env_file=None, **{key_field: key})
+    provider = build_provider(
+        settings,
+        provider_name=provider_name,
+        model_name=model,
+        transport=httpx.MockTransport(handler),
+    )
+    result = provider.summarize("A valid source document.")
+
+    assert result.metadata.mode == provider_name
+    assert result.metadata.provider == provider_name
+    assert result.metadata.requested_model == model
+
+
+@pytest.mark.parametrize(
     ("status_code", "expected_code"),
     [
         (401, "provider_authentication"),

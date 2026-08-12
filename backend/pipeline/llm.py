@@ -2,6 +2,7 @@ import json
 import logging
 import re
 import time
+from dataclasses import dataclass
 from typing import Any, Protocol
 
 import httpx
@@ -12,9 +13,10 @@ from backend.models import DocumentSummary, ProcessingMetadata
 
 log = logging.getLogger("pipeline.llm")
 
-SYSTEM_PROMPT = """You summarize documents. Return exactly one JSON object:
-{"summary":"2-3 useful sentences","key_points":["point 1","point 2"],"language":"English"}
-Use the document's language. Return only the three requested fields."""
+SYSTEM_PROMPT = """You summarize documents. Return exactly one JSON object with:
+summary, key_points, people_or_organizations, dates, action_items, and language.
+Use empty arrays when a category is not present. Use the document's language.
+Return only the requested fields."""
 
 
 class ProviderError(RuntimeError):
@@ -32,6 +34,9 @@ class ProviderOutput(BaseModel):
     summary: str = Field(min_length=1)
     key_points: list[str] = Field(min_length=1, max_length=10)
     language: str = Field(min_length=1)
+    people_or_organizations: list[str] = Field(default_factory=list, max_length=20)
+    dates: list[str] = Field(default_factory=list, max_length=20)
+    action_items: list[str] = Field(default_factory=list, max_length=20)
 
     @field_validator("summary", "language")
     @classmethod
@@ -48,6 +53,31 @@ class ProviderOutput(BaseModel):
         if not cleaned:
             raise ValueError("at least one non-empty key point is required")
         return cleaned
+
+
+@dataclass(frozen=True)
+class StructuredGenerationRequest:
+    """Provider-neutral request used by workflow-specific structured extraction."""
+
+    workflow_id: str
+    system_prompt: str
+    source_text: str
+    schema: dict[str, Any]
+    model: str
+    max_retries: int
+
+
+@dataclass(frozen=True)
+class StructuredGenerationResponse:
+    payload: dict[str, Any]
+    routed_model: str | None
+    processing_time_ms: int
+
+
+class StructuredProvider(Protocol):
+    def generate_structured(
+        self, request: StructuredGenerationRequest
+    ) -> StructuredGenerationResponse: ...
 
 
 class SummaryProvider(Protocol):
@@ -105,12 +135,25 @@ class DemoProvider:
         selected = sentences[:3]
         summary = " ".join(selected[:2])[:800].strip()
         key_points = [sentence[:300].strip() for sentence in selected if sentence.strip()]
+        entities = re.findall(r"\b[A-Z][\w&.-]*(?:\s+[A-Z][\w&.-]*){0,3}\b", normalized)
+        dates = re.findall(
+            r"\b(?:\d{4}-\d{2}-\d{2}|\d{1,2}[/-]\d{1,2}[/-]\d{2,4})\b",
+            normalized,
+        )
+        action_items = [
+            sentence
+            for sentence in sentences
+            if re.search(r"\b(?:should|must|recommend|todo|action)\b", sentence, re.I)
+        ][:10]
 
         return DocumentSummary(
             summary=summary,
             key_points=key_points,
             language=_detect_language(normalized),
             word_count=source_word_count or count_words(normalized),
+            people_or_organizations=list(dict.fromkeys(entities))[:20],
+            dates=list(dict.fromkeys(dates))[:20],
+            action_items=action_items,
             metadata=ProcessingMetadata(
                 mode="demo",
                 provider="local",
@@ -143,21 +186,30 @@ def _extract_json_object(content: str) -> dict[str, Any]:
 
 
 class OpenRouterProvider:
-    """OpenRouter's OpenAI-compatible API behind the shared provider contract."""
+    """An OpenAI-compatible structured provider, configured for OpenRouter by default."""
 
     def __init__(
         self,
         settings: Settings,
         *,
         transport: httpx.BaseTransport | None = None,
+        provider_name: str = "openrouter",
+        api_key: Any = None,
+        base_url: str | None = None,
+        model_name: str | None = None,
     ) -> None:
-        if settings.summary_mode != "openrouter" or settings.openrouter_api_key is None:
+        api_key = api_key or settings.openrouter_api_key
+        if api_key is None:
             raise ProviderError(
                 "provider_not_configured",
-                "OpenRouter mode requires a valid OPENROUTER_API_KEY.",
+                f"{provider_name.title()} requires a configured API key.",
             )
         self.settings = settings
         self.transport = transport
+        self.provider_name = provider_name
+        self.api_key = api_key
+        self.base_url = (base_url or str(settings.openrouter_base_url)).rstrip("/")
+        self.model_name = model_name or settings.openrouter_model
 
     def summarize(
         self,
@@ -180,9 +232,9 @@ class OpenRouterProvider:
                     **output.model_dump(),
                     word_count=word_count,
                     metadata=ProcessingMetadata(
-                        mode="openrouter",
-                        provider="openrouter",
-                        requested_model=self.settings.openrouter_model,
+                        mode=self.provider_name,
+                        provider=self.provider_name,
+                        requested_model=self.model_name,
                         routed_model=routed_model,
                         input_format=input_format,
                         chunk_count=chunk_count,
@@ -195,24 +247,104 @@ class OpenRouterProvider:
 
         raise AssertionError("provider retry loop exited unexpectedly")
 
-    def _request(self, text: str) -> dict[str, Any]:
-        key = self.settings.openrouter_api_key
-        assert key is not None  # validated in __init__
+    def generate_json(
+        self,
+        text: str,
+        *,
+        system_prompt: str,
+        schema: dict[str, Any],
+        workflow_id: str = "general_analysis",
+    ) -> tuple[dict[str, Any], str | None, int]:
+        """Generate a workflow-specific JSON object through the same transport."""
+
+        response = self.generate_structured(
+            StructuredGenerationRequest(
+                workflow_id=workflow_id,
+                system_prompt=system_prompt,
+                source_text=text,
+                schema=schema,
+                model=self.model_name,
+                max_retries=self.settings.openrouter_max_retries,
+            )
+        )
+        return response.payload, response.routed_model, response.processing_time_ms
+
+    def generate_structured(
+        self, request: StructuredGenerationRequest
+    ) -> StructuredGenerationResponse:
+        """Execute one bounded provider-neutral structured generation request."""
+
+        started = time.monotonic()
+        attempts = request.max_retries + 1
+        for attempt in range(attempts):
+            try:
+                data = self._request(
+                    _require_source(request.source_text),
+                    system_prompt=f"Workflow: {request.workflow_id}\n{request.system_prompt}",
+                    schema=request.schema,
+                )
+                content = data["choices"][0]["message"]["content"]
+                if not isinstance(content, str) or not content.strip():
+                    raise ValueError("empty response content")
+                payload = _extract_json_object(content)
+                routed_model = data.get("model")
+                if routed_model is not None and not isinstance(routed_model, str):
+                    raise ValueError("invalid routed model")
+                elapsed = max(0, round((time.monotonic() - started) * 1_000))
+                return StructuredGenerationResponse(payload, routed_model, elapsed)
+            except (
+                ProviderError,
+                KeyError,
+                IndexError,
+                TypeError,
+                ValueError,
+                ValidationError,
+            ) as exc:
+                error = (
+                    exc
+                    if isinstance(exc, ProviderError)
+                    else ProviderError(
+                        "provider_malformed_response",
+                        "The AI service returned an invalid structured result.",
+                        retryable=True,
+                    )
+                )
+                if not error.retryable or attempt == attempts - 1:
+                    raise error from exc
+        raise AssertionError("structured provider retry loop exited unexpectedly")
+
+    def _request(
+        self,
+        text: str,
+        *,
+        system_prompt: str = SYSTEM_PROMPT,
+        schema: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
         try:
             with httpx.Client(
                 timeout=self.settings.openrouter_timeout_seconds,
                 transport=self.transport,
             ) as client:
                 response = client.post(
-                    f"{str(self.settings.openrouter_base_url).rstrip('/')}/chat/completions",
+                    f"{self.base_url}/chat/completions",
                     headers={
-                        "Authorization": f"Bearer {key.get_secret_value()}",
+                        "Authorization": f"Bearer {self.api_key.get_secret_value()}",
                         "Content-Type": "application/json",
                     },
                     json={
-                        "model": self.settings.openrouter_model,
+                        "model": self.model_name,
                         "messages": [
-                            {"role": "system", "content": SYSTEM_PROMPT},
+                            {
+                                "role": "system",
+                                "content": (
+                                    system_prompt
+                                    + (
+                                        "\nJSON schema:\n" + json.dumps(schema, ensure_ascii=True)
+                                        if schema is not None
+                                        else ""
+                                    )
+                                ),
+                            },
                             {"role": "user", "content": text},
                         ],
                         "response_format": {"type": "json_object"},
@@ -234,12 +366,12 @@ class OpenRouterProvider:
         if response.status_code == 401:
             raise ProviderError(
                 "provider_authentication",
-                "OpenRouter authentication failed. Check the configured API key.",
+                f"{self.provider_name.title()} authentication failed. Check its API key.",
             )
         if response.status_code in {402, 429}:
             raise ProviderError(
                 "provider_rate_limited",
-                "OpenRouter has no available quota or is rate limited. Please try again later.",
+                f"{self.provider_name.title()} has no available quota or is rate limited.",
             )
         if response.status_code >= 500:
             raise ProviderError(
@@ -291,11 +423,41 @@ def build_provider(
     settings: Settings | None = None,
     *,
     transport: httpx.BaseTransport | None = None,
+    provider_name: str | None = None,
+    model_name: str | None = None,
 ) -> SummaryProvider:
     settings = settings or get_settings()
-    if settings.summary_mode == "demo":
+    selected = provider_name or settings.resolved_summary_mode
+    if selected == "demo":
         return DemoProvider()
-    return OpenRouterProvider(settings, transport=transport)
+    configuration = {
+        "openrouter": (
+            settings.openrouter_api_key,
+            str(settings.openrouter_base_url),
+            settings.openrouter_model,
+        ),
+        "deepseek": (
+            settings.deepseek_api_key,
+            str(settings.deepseek_base_url),
+            settings.deepseek_model,
+        ),
+        "openai": (
+            settings.openai_api_key,
+            str(settings.openai_base_url),
+            settings.openai_model,
+        ),
+    }
+    if selected not in configuration:
+        raise ProviderError("provider_not_configured", "The selected provider is not supported.")
+    key, base_url, default_model = configuration[selected]
+    return OpenRouterProvider(
+        settings,
+        transport=transport,
+        provider_name=selected,
+        api_key=key,
+        base_url=base_url,
+        model_name=model_name or default_model,
+    )
 
 
 def call_llm(

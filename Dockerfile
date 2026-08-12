@@ -14,6 +14,8 @@ COPY pyproject.toml README.md ./
 COPY backend ./backend
 COPY frontend ./frontend
 COPY samples ./samples
+COPY samples-invoices.zip ./samples-invoices.zip
+COPY samples-profiles.zip ./samples-profiles.zip
 
 RUN python -m pip install --no-cache-dir .
 

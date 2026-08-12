@@ -1,0 +1,61 @@
+{
+  "contract_extraction.txt": {
+    "profile_id": "contract",
+    "required_fields": [
+      "contract_title",
+      "parties",
+      "effective_date",
+      "governing_law"
+    ]
+  },
+  "general_document_extraction.txt": {
+    "profile_id": "general_document",
+    "required_fields": [
+      "title",
+      "purpose",
+      "topics",
+      "important_facts",
+      "references"
+    ]
+  },
+  "meeting_notes_extraction.txt": {
+    "profile_id": "meeting_notes",
+    "required_fields": [
+      "meeting_title",
+      "meeting_date",
+      "participants",
+      "decisions",
+      "action_items"
+    ]
+  },
+  "purchase_order_extraction.txt": {
+    "profile_id": "purchase_order",
+    "required_fields": [
+      "po_number",
+      "buyer",
+      "supplier",
+      "currency",
+      "total"
+    ]
+  },
+  "receipt_extraction.txt": {
+    "profile_id": "receipt",
+    "required_fields": [
+      "merchant",
+      "receipt_number",
+      "purchase_date",
+      "currency",
+      "total"
+    ]
+  },
+  "resume_extraction.txt": {
+    "profile_id": "resume",
+    "required_fields": [
+      "candidate_name",
+      "email",
+      "skills",
+      "experience",
+      "education"
+    ]
+  }
+}

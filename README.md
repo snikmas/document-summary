@@ -1,144 +1,126 @@
-# Document Intelligence Pipeline
+# Document Summary & Extraction
 
-A portfolio-ready document processing application for turning business files
-into structured summaries and downloadable reports.
+Turn text-based business documents into a readable summary or structured,
+reviewable data. Choose a profile, inspect the extracted fields, make
+corrections, and export the result.
 
-Upload a PDF, DOCX, TXT, HTML, or CSV document. The application validates and
-extracts the content, processes it in deterministic offline mode or through
-OpenRouter, stores the job and result in SQLite, and exports the result as
-Markdown, Word, or PDF.
+The app always offers an offline demo. It automatically enables OpenRouter,
+DeepSeek, and OpenAI when their corresponding keys are configured; you can
+switch provider for every document.
 
-![Upload and sample selection](assets/01-upload.png)
+## Try it in two minutes
 
-## What a client gets
+Requirements: Docker Desktop (or Docker Engine with Compose).
 
-- A clear upload and bundled-sample workflow.
-- Structured summary, key points, language, and source word count.
-- Processing metadata for auditability: mode, provider, model, format, chunks,
-  and duration.
-- Durable job and result records that survive an API restart.
-- Markdown and Unicode-safe DOCX exports.
-- PDF export for Latin-1 results, with a visible fallback to Markdown or DOCX
-  for other scripts.
-- A deterministic, network-free demo mode that works without an API key.
-- An optional live OpenRouter adapter with validated responses, bounded
-  retries, and client-safe failures.
-
-![Selected sample metadata](assets/02-selected-sample.png)
-
-![Structured result and downloads](assets/03-result.png)
-
-![Processing metadata and export controls](assets/04-downloads.png)
-
-## Architecture
-
-```text
-Browser
-  |
-  v
-Streamlit UI :8501
-  |
-  | HTTP
-  v
-FastAPI :8000
-  |
-  +--> bounded validation and format detection
-  +--> extraction -> cleaning -> chunking
-  +--> deterministic demo provider OR OpenRouter
-  +--> SQLite job/result store
+```bash
+git clone <repository-url>
+cd document-summary
+docker compose up --build
 ```
 
-FastAPI background tasks are intentionally used for this single-process
-portfolio release. A production multi-worker system should replace them with
-an external queue.
+Open the app at <http://localhost:8501>.
 
-## Supported formats
+Use **Provider** to choose **Demo (offline)**, **OpenRouter**, **DeepSeek**, or
+**OpenAI (GPT)**. Each live provider appears only when its own key is configured.
+The **AI model** menu then shows models belonging to that provider. Requests and
+billing go directly to the selected provider.
 
-| Format | Processing | Limitation |
-| --- | --- | --- |
-| PDF | Text extraction with pypdf | No OCR for scanned/image-only PDFs |
-| DOCX | Paragraph extraction with python-docx | Unsafe ZIP expansion is rejected before parsing |
-| TXT | UTF-8 text decoding | Invalid bytes are safely replaced |
-| HTML | Visible text; scripts and styles removed | It is not a browser renderer |
-| CSV | Rows converted to readable text | CSV/plain-text MIME ambiguity is validated explicitly |
+1. Choose **Extract structured information**.
+2. Select **Contract**, **Resume / CV**, **Receipt**, or another profile.
+3. Leave **Try a bundled sample** selected.
+4. Click **Analyze document**.
+5. Review the summary, extracted fields, warnings, and source evidence.
+6. Correct the fields and click **Save corrections and mark reviewed**.
+7. Download JSON or CSV.
+8. Expand local history to reopen the reviewed result.
 
-Uploads are read with a configured byte limit. Raw source files are not stored
-after processing. SQLite stores safe file metadata, lifecycle state, result,
-and provider/model metadata.
+Choose **Summarize a document** when you only need a summary and key points.
+All bundled samples are fictional. Results are decision support and require
+human review.
 
-## Quick start: offline demo
+## What it does
+
+- Supports General Document, Contract, Resume / CV, Invoice, Receipt, Meeting
+  Notes, and Purchase Order profiles.
+- Returns a universal summary plus fields relevant to the selected profile.
+- Keeps the AI result separate from human corrections.
+- Stores local history and provides JSON/CSV exports.
+
+## Supported documents
+
+- Summary and most profiles: text-based PDF, DOCX, TXT, HTML, and CSV.
+- Invoice Extraction: text-based PDF, DOCX, HTML, and TXT.
+- Scanned/image-only PDFs are not supported because OCR is not included.
+- Upload size and processing limits are configurable.
+
+Demo extraction is deterministic and label-based. Optional OpenRouter mode is
+better suited to varied wording and real-world layouts, but its output still
+needs review against the source.
+
+Raw source files are not retained after processing. SQLite keeps safe metadata,
+the job state, the extracted result, and (when used) a separate human-reviewed
+result. Local history is intended for a single-user demo.
+
+## Run without Docker
 
 Requirements: Python 3.11+, [uv](https://docs.astral.sh/uv/), and system
 `libmagic`.
 
 ```bash
-uv sync --group dev --no-lock
+uv sync --group dev --locked
 cp .env.example .env
 ```
 
-Run the API:
+Start the API in one terminal:
 
 ```bash
 uv run --no-sync uvicorn backend.main:app --reload
 ```
 
-Run the UI in a second terminal:
+In a second terminal, start the UI:
 
 ```bash
 uv run --no-sync streamlit run frontend/app.py
 ```
 
-Open `http://localhost:8501`. Demo mode is deterministic, offline, and does
-not need an API key.
+Open <http://localhost:8501>. Demo mode is deterministic and does not need an
+API key.
 
-## Docker
+## Optional AI providers
 
-```bash
-docker compose up --build
-```
-
-Open:
-
-- UI: `http://localhost:8501`
-- API docs: `http://localhost:8000/docs`
-- Health: `http://localhost:8000/health`
-
-The Compose setup uses a named volume for SQLite results.
-
-## Optional OpenRouter mode
-
-Set these values in `.env`:
+Put the key only in your local `.env` file:
 
 ```dotenv
-SUMMARY_MODE=openrouter
+SUMMARY_MODE=auto
 OPENROUTER_API_KEY=replace_with_your_key
-OPENROUTER_MODEL=meta-llama/llama-3.3-70b-instruct:free
+OPENROUTER_MODEL=openai/gpt-oss-20b:free
+
+DEEPSEEK_API_KEY=replace_with_your_key
+DEEPSEEK_MODEL=deepseek-v4-flash
+
+OPENAI_API_KEY=replace_with_your_key
+OPENAI_MODEL=gpt-4o-mini
 ```
 
-Model availability and free-tier quotas are controlled by OpenRouter and can
-change. The application records the requested and routed model when the
-provider returns that metadata. Tests never contact OpenRouter.
+Check the current catalog with:
 
-## API
-
-| Method | Endpoint | Purpose |
-| --- | --- | --- |
-| `GET` | `/health` | Database health and current processing mode |
-| `POST` | `/process` | Validate and enqueue a multipart document |
-| `GET` | `/jobs/{job_id}` | Read lifecycle state and safe source metadata |
-| `GET` | `/jobs/{job_id}/result` | Read a completed structured result |
-
-Lifecycle:
-
-```text
-PENDING -> PROCESSING -> COMPLETED
-                     \-> FAILED
+```bash
+uv run --no-sync python scripts/check_openrouter_model.py
 ```
 
-Interrupted `PROCESSING` records are marked failed on startup with a stable
-re-upload message. Invalid uploads are rejected before a job is created.
+Model availability, pricing, and quotas may change. Automated tests never
+contact external AI providers.
 
-## Quality evidence
+## Useful links
+
+- UI: <http://localhost:8501>
+- API health: <http://localhost:8000/health>
+- Interactive API docs: <http://localhost:8000/docs>
+
+The API also exposes workflow discovery, job status, provenance, review, history,
+and JSON/CSV export endpoints.
+
+## Quality checks
 
 All automated tests are offline.
 
@@ -148,48 +130,33 @@ uv run --no-sync ruff check .
 uv run --no-sync ruff format --check .
 uv run --no-sync pytest -q
 uv run --no-sync python scripts/generate_samples.py --check
+uv run --no-sync python scripts/check_public_artifacts.py
+uv run --no-sync python scripts/check_secrets.py
 ```
 
-Coverage includes:
+The same checks run in GitHub Actions, including privacy and credential scans.
 
-- Typed configuration and keyless startup.
-- Deterministic demo and mocked OpenRouter failures.
-- SQLite lifecycle, restart persistence, and corrupted-state handling.
-- Five-format extraction and full API integration.
-- DOCX archive-expansion safeguards.
-- Streamlit buyer states and safe sample selection.
-- Markdown, DOCX, and PDF export behavior.
+## Security and customization
 
-GitHub Actions runs the same offline compile, lint, format, sample, and test
-gates.
+Raw source bytes are not retained after processing, and routine logs exclude
+document text and API keys. Filenames and DOCX archives are validated before
+processing.
 
-## Data and security behavior
-
-- Raw source bytes exist only during processing and are not saved.
-- Routine logs exclude document text, filenames, and API keys.
-- Filenames are reduced to safe basenames and control characters are rejected.
-- DOCX archive metadata is checked before extraction to prevent extreme
-  decompression.
-- The project is a portfolio demonstration, not a compliance-certified or
-  multi-tenant production service.
-
-## What I can customize
-
-- Supported input formats and validation rules.
-- Summary fields and output schema.
-- Prompts, provider, and OpenRouter model selection.
-- Export templates and branding.
-- REST API integrations and webhook delivery.
-- Authentication, retention, queues, and deployment architecture for a
-  production engagement.
+Profiles, extraction fields, validation rules, exports, branding, and deployment
+can be adapted for a client project.
 
 ## Known limitations
 
 - OCR is not included.
-- Background work is in-process and does not resume after a crash.
+- Background work is in-process and intended for a local/demo service.
 - SQLite is intended for a single local/demo service.
-- PDF export is Latin-1 only; Markdown and DOCX preserve Unicode.
-- Public hosting, accounts, billing, and compliance controls are not included.
+- PDF export may be limited for some non-Latin text; Markdown and DOCX preserve
+  Unicode better.
+- Profile selection is manual; automatic classification is not included.
+- Layout-aware table geometry and user-created schemas are not included.
+- Extraction is decision support, not accounting or legal certification.
+- Authentication, billing, compliance controls, and public hosting are outside
+  this portfolio demo.
 
 ## License
 

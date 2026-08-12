@@ -19,7 +19,9 @@ def make_settings(**overrides: object) -> Settings:
 def test_demo_mode_is_default_and_keyless() -> None:
     settings = make_settings()
 
-    assert settings.summary_mode == "demo"
+    assert settings.summary_mode == "auto"
+    assert settings.resolved_summary_mode == "demo"
+    assert settings.available_modes == ("demo",)
     assert settings.openrouter_api_key is None
     assert str(settings.backend_api_url) == "http://127.0.0.1:8000/"
     assert str(settings.container_backend_api_url) == "http://api:8000/"
@@ -63,3 +65,31 @@ def test_live_mode_accepts_explicit_configuration() -> None:
     assert settings.openrouter_api_key is not None
     assert settings.openrouter_api_key.get_secret_value() == "sk-or-example-for-offline-test"
     assert settings.openrouter_model == "example/model"
+
+
+def test_auto_mode_prefers_openrouter_but_keeps_demo_available() -> None:
+    settings = make_settings(openrouter_api_key="sk-or-example-for-offline-test")
+
+    assert settings.resolved_summary_mode == "openrouter"
+    assert settings.available_modes == ("demo", "openrouter")
+
+
+def test_direct_provider_keys_enable_only_their_own_providers() -> None:
+    settings = make_settings(
+        deepseek_api_key="offline-test-key",
+        openai_api_key="offline-test-key",
+    )
+
+    assert settings.available_modes == ("demo", "deepseek", "openai")
+    assert settings.resolved_summary_mode == "deepseek"
+    assert settings.default_model_for_provider("deepseek") == "deepseek-v4-flash"
+    assert settings.default_model_for_provider("openai") == "gpt-4o-mini"
+
+
+@pytest.mark.parametrize(
+    ("provider", "variable"),
+    [("deepseek", "DEEPSEEK_API_KEY"), ("openai", "OPENAI_API_KEY")],
+)
+def test_explicit_direct_provider_requires_its_key(provider: str, variable: str) -> None:
+    with pytest.raises(ValidationError, match=variable):
+        make_settings(summary_mode=provider)

@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "document-intelligence-pipeline"
-version = "0.1.0"
-description = "A portfolio-ready document intake and structured summarization pipeline."
+version = "0.3.0"
+description = "A document summary and profile-based structured extraction pipeline."
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
@@ -20,6 +20,7 @@ dependencies = [
   "python-magic>=0.4.27,<1",
   "python-multipart>=0.0.12,<1",
   "requests>=2.32,<3",
+  "socksio>=1.0.0,<2",
   "streamlit>=1.39,<2",
   "uvicorn[standard]>=0.30,<1",
 ]
@@ -42,4 +43,3 @@ line-length = 100
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]
-

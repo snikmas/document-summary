@@ -1,0 +1,35 @@
+{
+  "demo-invoice-simple.pdf": {
+    "invoice_number": "NS-1001",
+    "supplier": "Northstar Studio",
+    "customer": "Acme Labs",
+    "currency": "USD",
+    "line_item_count": 1,
+    "subtotal": "120.00",
+    "total": "120.00",
+    "warning_codes": []
+  },
+  "demo-invoice-vat.pdf": {
+    "invoice_number": "CW-2042",
+    "supplier": "Cedar Works",
+    "customer": "Blue Harbor",
+    "currency": "EUR",
+    "line_item_count": 2,
+    "subtotal": "550.00",
+    "total": "600.00",
+    "warning_codes": []
+  },
+  "demo-invoice-warning.pdf": {
+    "invoice_number": "FC-3003",
+    "supplier": "Fictional Cloud",
+    "customer": "Example Retail",
+    "currency": "USD",
+    "line_item_count": 1,
+    "subtotal": "25.00",
+    "total": "40.00",
+    "warning_codes": [
+      "line_total_mismatch",
+      "total_mismatch"
+    ]
+  }
+}

@@ -34,6 +34,16 @@ def build_markdown(result: Mapping[str, Any]) -> bytes:
 
     points = "\n".join(f"- {point}" for point in result.get("key_points", []))
     details = "\n".join(f"- **{label}:** {value}" for label, value in _metadata_lines(result))
+    sections = []
+    for title, key in (
+        ("People and organizations", "people_or_organizations"),
+        ("Dates", "dates"),
+        ("Action items", "action_items"),
+    ):
+        values = result.get(key) or []
+        if values:
+            sections.append(f"## {title}\n\n" + "\n".join(f"- {value}" for value in values))
+    extra_sections = ("\n\n" + "\n\n".join(sections)) if sections else ""
     text = (
         "# Document summary\n\n"
         f"{result.get('summary', '')}\n\n"
@@ -41,6 +51,7 @@ def build_markdown(result: Mapping[str, Any]) -> bytes:
         f"{points}\n\n"
         "## Processing details\n\n"
         f"{details}\n"
+        f"{extra_sections}"
     )
     return text.encode("utf-8")
 
@@ -59,6 +70,16 @@ def build_docx(result: Mapping[str, Any]) -> bytes:
         paragraph = document.add_paragraph()
         paragraph.add_run(f"{label}: ").bold = True
         paragraph.add_run(value)
+    for title, key in (
+        ("People and organizations", "people_or_organizations"),
+        ("Dates", "dates"),
+        ("Action items", "action_items"),
+    ):
+        values = result.get(key) or []
+        if values:
+            document.add_heading(title, level=2)
+            for value in values:
+                document.add_paragraph(str(value), style="List Bullet")
     output = io.BytesIO()
     document.save(output)
     return output.getvalue()

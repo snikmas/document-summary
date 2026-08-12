@@ -3,14 +3,21 @@ services:
     build:
       context: .
     environment:
-      SUMMARY_MODE: ${SUMMARY_MODE:-demo}
+      SUMMARY_MODE: ${SUMMARY_MODE:-auto}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
-      OPENROUTER_MODEL: ${OPENROUTER_MODEL:-meta-llama/llama-3.3-70b-instruct:free}
+      OPENROUTER_MODEL: ${OPENROUTER_MODEL:-openai/gpt-oss-20b:free}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-v4-flash}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
       DATABASE_URL: sqlite:////app/data/document-summary.sqlite3
       MAX_UPLOAD_BYTES: ${MAX_UPLOAD_BYTES:-52428800}
       MAX_CHUNK_SIZE: ${MAX_CHUNK_SIZE:-8000}
+      HISTORY_ENABLED: ${HISTORY_ENABLED:-true}
+      PUBLIC_DEMO: ${PUBLIC_DEMO:-false}
+      RETENTION_DAYS: ${RETENTION_DAYS:-30}
     ports:
-      - "8000:8000"
+      - "${API_HOST_PORT:-8000}:8000"
     volumes:
       - document_data:/app/data
     healthcheck:
@@ -44,7 +51,7 @@ services:
       api:
         condition: service_healthy
     ports:
-      - "8501:8501"
+      - "${UI_HOST_PORT:-8501}:8501"
     healthcheck:
       test:
         [

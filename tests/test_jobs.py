@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -107,6 +108,31 @@ def test_database_contains_no_raw_source_column(database_url: str) -> None:
 def test_repository_rejects_in_memory_database() -> None:
     with pytest.raises(ValueError, match="file-backed"):
         JobRepository("sqlite:///:memory:")
+
+
+def test_independent_sqlite_jobs_can_complete_concurrently(database_url: str) -> None:
+    def complete_one(index: int) -> str:
+        repository = JobRepository(database_url)
+        repository.initialize()
+        job = repository.create(
+            filename=f"report-{index}.txt",
+            input_format="txt",
+            byte_size=42,
+            mode="demo",
+            requested_model="deterministic-extractive-v1",
+        )
+        repository.mark_processing(job.id)
+        repository.complete(
+            job.id,
+            DemoProvider().summarize(f"Source {index} is complete.", input_format="txt"),
+        )
+        return job.id
+
+    with ThreadPoolExecutor(max_workers=4) as executor:
+        job_ids = list(executor.map(complete_one, range(8)))
+    repository = JobRepository(database_url)
+    repository.initialize()
+    assert {repository.get(job_id).status for job_id in job_ids} == {Status.COMPLETED}  # type: ignore[union-attr]
 
 
 @pytest.mark.parametrize(
