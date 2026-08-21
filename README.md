@@ -4,16 +4,18 @@ Turn text-based business documents into a readable summary or structured,
 reviewable data. Choose a profile, inspect the extracted fields, make
 corrections, and export the result.
 
-The app always offers an offline demo. It automatically enables OpenRouter,
-DeepSeek, and OpenAI when their corresponding keys are configured; you can
-switch provider for every document.
+The app always offers an offline demo. It enables OpenRouter, DeepSeek, and
+OpenAI when their corresponding keys are configured. You can switch providers
+for each document.
 
-## Try it in two minutes
+![Document Summary result view](assets/03-result.png)
+
+## Start with the offline demo
 
 Requirements: Docker Desktop (or Docker Engine with Compose).
 
 ```bash
-git clone <repository-url>
+git clone https://github.com/snikmas/document-summary.git
 cd document-summary
 docker compose up --build
 ```
@@ -61,7 +63,7 @@ Raw source files are not retained after processing. SQLite keeps safe metadata,
 the job state, the extracted result, and (when used) a separate human-reviewed
 result. Local history is intended for a single-user demo.
 
-## Run without Docker
+## Run the app without Docker
 
 Requirements: Python 3.11+, [uv](https://docs.astral.sh/uv/), and system
 `libmagic`.
@@ -86,7 +88,7 @@ uv run --no-sync streamlit run frontend/app.py
 Open <http://localhost:8501>. Demo mode is deterministic and does not need an
 API key.
 
-## Optional AI providers
+## Connect an AI provider
 
 Put the key only in your local `.env` file:
 
@@ -111,7 +113,7 @@ uv run --no-sync python scripts/check_openrouter_model.py
 Model availability, pricing, and quotas may change. Automated tests never
 contact external AI providers.
 
-## Useful links
+## Open the local services
 
 - UI: <http://localhost:8501>
 - API health: <http://localhost:8000/health>
@@ -136,7 +138,7 @@ uv run --no-sync python scripts/check_secrets.py
 
 The same checks run in GitHub Actions, including privacy and credential scans.
 
-## Security and customization
+## Security and adaptations
 
 Raw source bytes are not retained after processing, and routine logs exclude
 document text and API keys. Filenames and DOCX archives are validated before
